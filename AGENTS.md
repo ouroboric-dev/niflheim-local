@@ -10,8 +10,9 @@ This file only adds rules for this repo.
 
 - Build and test: `go test ./...`. Lint: `go vet ./...`. Both need Go packages, which come with the pack.
 - Interfaces live in `gungnir`, never here (spec §1).
-- A runtime realm: services and the product start script, with no stack, leaf template or graph. `pack.yaml` comes
-  with the content change.
+- A runtime realm: services, the product start script and the product's starter files (`templates/starter/`, Go
+  templates that Gungnir's `starter.Render` renders), with no stack, leaf template or graph. A starter template
+  never names one product: only the tests' fixture model does.
 - Architecture: `docs/architecture.md`.
 
 ## Standards

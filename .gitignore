@@ -10,3 +10,5 @@ coverage.*
 # Local environment files
 .env
 .env.*
+# The starter template of a product's .env.example: placeholders only.
+!templates/starter/.env.example.tmpl
