@@ -20,21 +20,27 @@ ENGINE := $(shell if docker info >/dev/null 2>&1; then echo docker; \
 endif
 COMPOSE ?= $(ENGINE) compose
 
-.PHONY: help up down logs ps test lint check reset-volumes compose-version submodules
+.PHONY: help up down logs ps test lint check reset-volumes compose-version submodules .env
 
 help: ## List the commands
 	@grep -hE '^[a-z][a-z-]*:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
 
-# The local run's keys for compose.yaml: random, made once, readable by this user only and kept out of git.
+# The local run's keys for compose.yaml: random, readable by this user only and kept out of git. Every make up
+# checks .env: it writes a missing one, appends a key an older one lacks, and leaves a complete one untouched.
+# It never prints a key.
 .env:
-	@umask 077; { \
-	  echo "# Made by make up for compose.yaml; never commit it. make reset-volumes CONFIRM=yes deletes it."; \
-{{- range .Secrets}}
-	  echo "{{.}}=$$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"; \
-{{- end}}
-	} > $@.tmp
-	@mv $@.tmp $@
-	@echo "wrote .env (the local run's keys; never commit it)"
+	@umask 077; missing=""; \
+	for name in{{range .Secrets}} {{.}}{{end}}; do \
+	  if ! { [ -f $@ ] && grep -q "^$$name=" $@; }; then missing="$$missing $$name"; fi; \
+	done; \
+	if [ -n "$$missing" ]; then \
+	  { if [ -f $@ ]; then cat $@; [ -z "$$(tail -c 1 $@)" ] || echo; \
+	    else echo "# Made by make up for compose.yaml; never commit it. make reset-volumes CONFIRM=yes deletes it."; fi; \
+	    for name in $$missing; do echo "$$name=$$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"; done; \
+	  } > $@.tmp; \
+	  if [ -f $@ ]; then said="added$$missing to .env"; else said="wrote .env (the local run's keys; never commit it)"; fi; \
+	  mv $@.tmp $@; echo "$$said"; \
+	fi
 
 # Stops when this machine's compose is older than the files need. podman compose runs Docker Compose when it is
 # installed, and podman-compose, which is another program, when it is not.

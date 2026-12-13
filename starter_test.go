@@ -659,6 +659,78 @@ func TestStarterMakeUpWritesEnvOnceAndKeepsIt(t *testing.T) {
 	}
 }
 
+// A .env from before a secret was added gets that secret appended, and nothing else changes; a complete .env is
+// never touched. make up never prints a value.
+func TestStarterMakeUpAddsTheSecretsEnvLacks(t *testing.T) {
+	for _, tc := range []struct{ name, env string }{
+		{"ends in a newline", "# my notes\nS3_ACCESS_KEY_ID=kept-access-value-1\nHOST_PORT_3000=3001\n"},
+		{"ends without a newline", "S3_ACCESS_KEY_ID=kept-access-value-2\nHOST_PORT_3000=3001"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newProduct(t)
+			path := filepath.Join(p.dir, ".env")
+			if err := os.WriteFile(path, []byte(tc.env), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			out, err := p.make(t, nil, "up")
+			if err != nil {
+				t.Fatalf("make up: %v\n%s", err, out)
+			}
+			got, _ := os.ReadFile(path)
+			kept := tc.env
+			if !strings.HasSuffix(kept, "\n") {
+				kept += "\n"
+			}
+			added, ok := strings.CutPrefix(string(got), kept)
+			if !ok {
+				t.Fatalf("make up changed the lines .env had:\nbefore:\n%s\nafter:\n%s", tc.env, got)
+			}
+			if !regexp.MustCompile(`^S3_SECRET_ACCESS_KEY=[0-9a-f]{48}\n$`).MatchString(added) {
+				t.Errorf("make up appended %q; want one random S3_SECRET_ACCESS_KEY line", added)
+			}
+			_, val, _ := strings.Cut(strings.TrimSpace(added), "=")
+			if strings.Contains(out, val) || strings.Contains(out, "kept-access-value") {
+				t.Errorf("make up printed a key:\n%s", out)
+			}
+			if !strings.Contains(out, "added S3_SECRET_ACCESS_KEY to .env") {
+				t.Errorf("make up did not say what it added:\n%s", out)
+			}
+			if st, _ := os.Stat(path); st.Mode().Perm() != 0o600 {
+				t.Errorf(".env mode %v; want 0600", st.Mode().Perm())
+			}
+			// Now complete, it stays as it is.
+			if out, err := p.make(t, nil, "up"); err != nil || strings.Contains(out, ".env") {
+				t.Errorf("a second make up: err %v\n%s", err, out)
+			}
+			if again, _ := os.ReadFile(path); !bytes.Equal(again, got) {
+				t.Errorf("a second make up changed .env:\n%s", again)
+			}
+		})
+	}
+}
+
+func TestStarterMakeUpKeepsACompleteEnv(t *testing.T) {
+	p := newProduct(t)
+	path := filepath.Join(p.dir, ".env")
+	env := "S3_SECRET_ACCESS_KEY=my-own-secret-value\n# a note\nS3_ACCESS_KEY_ID=my-own-access-value\n"
+	if err := os.WriteFile(path, []byte(env), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	out, err := p.make(t, nil, "up")
+	if err != nil {
+		t.Fatalf("make up: %v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile(path); string(got) != env {
+		t.Errorf("make up changed a complete .env:\n%s", got)
+	}
+	if st, _ := os.Stat(path); st.Mode().Perm() != 0o640 {
+		t.Errorf("make up changed a complete .env's mode to %v", st.Mode().Perm())
+	}
+	if strings.Contains(out, "my-own") || strings.Contains(out, ".env") {
+		t.Errorf("make up said:\n%s", out)
+	}
+}
+
 func TestStarterMakeUpRefusesAnOldCompose(t *testing.T) {
 	for _, tc := range []struct{ version, says string }{
 		{"2.29.1", "2.29.1"},

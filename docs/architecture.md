@@ -30,7 +30,7 @@ The Niflheim realm's local flavor: the services a product runs on and its start 
   services with their `local:` blocks, at the pack's images, and builds each leaf from its `Containerfile`. Only a
   leaf with a host port is published. The `Makefile` has `help` (the default goal), `up`, `down`, `logs`, `ps`,
   `lint`, `test`, `check` and `reset-volumes`. `make up` checks the compose version, writes `.env` with random keys
-  on its first run, fetches the leaves in a fresh clone, and starts compose. `lint` and `test` run each leaf's
+  (and appends a key an older `.env` lacks, never touching its other lines), fetches the leaves in a fresh clone, and starts compose. `lint` and `test` run each leaf's
   `make` commands in its dev container image. The file ends with `-include host.mk` for the product's own host
   targets. `starter_test.go` renders them with a fixture model and runs the `Makefile` against a fake compose.
 - Names the product start script in `pack.yaml` (`product.start`).
