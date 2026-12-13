@@ -1,7 +1,7 @@
 ---
 title: niflheim-local architecture
 status: draft
-date: 2026-10-23
+date: 2026-12-13
 related: [https://github.com/ouroboric-dev/yggdrasil/blob/main/docs/2-engineering/specs/2026-10-11-yggdrasil-v0-spec.md]
 style: reference
 ---
@@ -18,6 +18,21 @@ The Niflheim realm's local flavor: the services a product runs on and its start 
   port 8333, both by image digest) and says which need each one provides (`provides`). `helheim-go` still holds
   its own copy of the services and drops it when it declares `needs`. `pack_test.go` checks the pack against
   `gungnir.Needs`.
+- Gives each service an optional `local:` block in `pack.yaml` (change product-starter-files): what a local run
+  (`make up`) needs and a sandbox does not. That is its named volumes, healthcheck, entrypoint and command, and the
+  secrets `make up` generates, with the environment that reads them. Postgres mounts `postgres-data` at
+  `/var/lib/postgresql` and is ready when `pg_isready` answers. SeaweedFS writes its identity file from
+  `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` at each start, and is ready when S3 answers and the master can place
+  volumes. A sandbox ignores the block. `compose_version` names the Docker Compose the root files need.
+- Holds the product's root files as Go `text/template` files in `templates/starter/`, one `X.tmpl` per file:
+  `compose.yaml`, `Makefile`, `.env.example`, `.gitignore` and `.devcontainer/devcontainer.json`. Odin renders
+  them with Gungnir's `starter.Render` and a model of the product (`ygg starter`, `init`). `compose.yaml` runs the
+  services with their `local:` blocks, at the pack's images, and builds each leaf from its `Containerfile`. Only a
+  leaf with a host port is published. The `Makefile` has `help` (the default goal), `up`, `down`, `logs`, `ps`,
+  `lint`, `test`, `check` and `reset-volumes`. `make up` checks the compose version, writes `.env` with random keys
+  on its first run, fetches the leaves in a fresh clone, and starts compose. `lint` and `test` run each leaf's
+  `make` commands in its dev container image. The file ends with `-include host.mk` for the product's own host
+  targets. `starter_test.go` renders them with a fixture model and runs the `Makefile` against a fake compose.
 - Names the product start script in `pack.yaml` (`product.start`).
 - Holds the product start script, `templates/product/start.sh`, which Odin's `init` writes at a project's root as
   `start.sh`. In the grader (one container, no network, an ordinary user) it starts Postgres, SeaweedFS, the API and
@@ -28,8 +43,8 @@ The Niflheim realm's local flavor: the services a product runs on and its start 
 
 ## Depends on
 
-- Gungnir, for the pack schema.
-- Odin, which reads the pack, starts the services and writes the start script.
+- Gungnir, for the pack schema and the starter renderer (`starter`).
+- Odin, which reads the pack, starts the services, writes the start script and renders the root files.
 
 ## Source
 
