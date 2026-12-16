@@ -11,7 +11,7 @@
 # compose_version is the Docker Compose the root files need: the newest 2.x at least two weeks old when chosen
 # (2.40.3, 2025-10-30, chosen 2026-12-13).
 name: niflheim-local
-version: 0.1.0
+version: 0.2.0
 compose_version: "2.40.3"
 product: {start: templates/product/start.sh}
 services:
