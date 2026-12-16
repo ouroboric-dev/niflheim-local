@@ -34,8 +34,8 @@ func service(t *testing.T, p *schema.Pack, need string) gungnir.Service {
 
 func TestThePackProvidesTheNeeds(t *testing.T) {
 	p := loadPack(t)
-	if p.Name != "niflheim-local" || p.Version != "0.1.0" {
-		t.Errorf("name %q, version %q; want niflheim-local 0.1.0", p.Name, p.Version)
+	if p.Name != "niflheim-local" || p.Version != "0.2.0" {
+		t.Errorf("name %q, version %q; want niflheim-local 0.2.0", p.Name, p.Version)
 	}
 	if p.Leaf != nil || p.Sandbox != nil || p.Graph != "" || len(p.Checks) > 0 {
 		t.Errorf("a runtime realm has no leaf, sandbox, graph or checks: leaf %v, sandbox %v, graph %q, checks %v",
