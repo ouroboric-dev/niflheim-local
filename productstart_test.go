@@ -707,14 +707,15 @@ func TestProductStartOfAWebAppAlone(t *testing.T) {
 				t.Errorf("web %s = %q; the script sets none", k, web[k])
 			}
 		}
-		if strings.Contains(r.out.String(), "was called") || strings.Contains(r.out.String(), "== postgres") {
-			t.Errorf("a database or a store was started:\n%s", r.out)
-		}
 		if _, err := os.Stat(filepath.Join(a.dir, ".data")); !os.IsNotExist(err) {
 			t.Errorf(".data was made: %v", err)
 		}
 		a.stop(r)
 		a.allStopped("web")
+		// The output is read once the script has ended: it writes to it until then.
+		if strings.Contains(r.out.String(), "was called") || strings.Contains(r.out.String(), "== postgres") {
+			t.Errorf("a database or a store was started:\n%s", r.out)
+		}
 	})
 	// However the umbrella is written, an API leaf it lists is one the product needs.
 	for name, umbrella := range map[string]string{
