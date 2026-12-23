@@ -947,3 +947,33 @@ func TestStarterComposeHoldsOnlyTheServicesALeafNeeds(t *testing.T) {
 		}
 	})
 }
+
+// A product with an API leaf gets the compose.yaml it got before services were chosen by need: the golden file was
+// rendered by the template of niflheim-local 0.2.0 before that change. Comment lines are not compared. This is why the
+// change needs no new realm version.
+func TestStarterComposeOfAnAPIProductIsUnchanged(t *testing.T) {
+	_, files := renderStarter(t)
+	var lines []string
+	for _, line := range strings.SplitAfter(string(files["compose.yaml"]), "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+			lines = append(lines, line)
+		}
+	}
+	got := strings.Join(lines, "")
+	const golden = "testdata/compose-api-product.yaml"
+	if os.Getenv("YGG_UPDATE_GOLDEN") != "" {
+		if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("compose.yaml of the API product changed:\n%s", got)
+	}
+}

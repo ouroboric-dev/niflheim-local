@@ -28,9 +28,12 @@ leaf_run() {
     return 1
   fi
 }
-# A product with no API leaf is a web app alone. One that lists an API leaf and lacks it is broken.
+# A product with no API leaf is a web app alone. One that lists an API leaf and lacks it is broken. The leaf is listed
+# when repos/api is a key of umbrella.yaml, however it is indented or quoted; with no umbrella.yaml nothing says the
+# product has none.
 leaves=(web api)
-if [ ! -d repos/api ] && [ ! -d .ygg/release/repos/api ] && ! grep -q '^  repos/api:' umbrella.yaml 2>/dev/null; then
+api_key="(^|[{,])[[:space:]]*[\"']?repos/api[\"']?[[:space:]]*:"
+if [ ! -d repos/api ] && [ ! -d .ygg/release/repos/api ] && [ -f umbrella.yaml ] && ! grep -qE "$api_key" umbrella.yaml; then
   leaves=(web)
 fi
 for name in "${leaves[@]}"; do

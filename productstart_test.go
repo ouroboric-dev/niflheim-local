@@ -689,7 +689,7 @@ func TestProductStartOfAWebAppAlone(t *testing.T) {
 		for _, tool := range []string{"initdb", "postgres", "createdb", "weed"} {
 			writeExec(t, filepath.Join(a.bin, tool), "#!/bin/bash\necho \"$0 was called\"; exit 1\n")
 		}
-		if err := os.WriteFile(filepath.Join(a.dir, "umbrella.yaml"), []byte("children:\n  repos/web:\n    kind: leaf\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(a.dir, "umbrella.yaml"), []byte("# repos/api: none\nchildren:\n  repos/web:\n    kind: leaf\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return a
@@ -716,17 +716,32 @@ func TestProductStartOfAWebAppAlone(t *testing.T) {
 		a.stop(r)
 		a.allStopped("web")
 	})
-	t.Run("an API leaf that is listed and missing", func(t *testing.T) {
-		a := alone(t)
-		if err := os.WriteFile(filepath.Join(a.dir, "umbrella.yaml"), []byte("children:\n  repos/api:\n    kind: leaf\n  repos/web:\n    kind: leaf\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		r := a.start()
-		if err := a.wait(r); err == nil || !strings.Contains(r.out.String(), "the api leaf is missing") {
-			t.Errorf("want the api leaf named as missing: %v\n%s", err, r.out)
-		}
-		if a.calls("web") != 0 {
-			t.Error("the web leaf was started")
-		}
-	})
+	// However the umbrella is written, an API leaf it lists is one the product needs.
+	for name, umbrella := range map[string]string{
+		"as Odin writes it": "children:\n  repos/api:\n    kind: leaf\n  repos/web:\n    kind: leaf\n",
+		"indented by four":  "children:\n    repos/api:\n        kind: leaf\n",
+		"in double quotes":  "children:\n  \"repos/api\":\n    kind: leaf\n",
+		"in single quotes":  "children:\n  'repos/api' :\n    kind: leaf\n",
+		"in flow style":     "children: {repos/web: {kind: leaf}, repos/api: {kind: leaf}}\n",
+		"with no umbrella":  "",
+	} {
+		t.Run("an API leaf that is missing, "+name, func(t *testing.T) {
+			a := alone(t)
+			path := filepath.Join(a.dir, "umbrella.yaml")
+			if umbrella == "" {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(path, []byte(umbrella), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			r := a.start()
+			if err := a.wait(r); err == nil || !strings.Contains(r.out.String(), "the api leaf is missing") {
+				t.Errorf("want the api leaf named as missing: %v\n%s", err, r.out)
+			}
+			if a.calls("web") != 0 {
+				t.Error("the web leaf was started")
+			}
+		})
+	}
 }
