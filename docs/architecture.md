@@ -26,7 +26,7 @@ The Niflheim realm's local flavor: the services a product runs on and its start 
   volumes. A sandbox ignores the block. `compose_version` names the Docker Compose the root files need.
 - Holds the product's root files as Go `text/template` files in `templates/starter/`, one `X.tmpl` per file:
   `compose.yaml`, `Makefile`, `.env.example`, `.gitignore` and `.devcontainer/devcontainer.json`. Odin renders
-  them with Gungnir's `starter.Render` and a model of the product (`ygg starter`, `init`). `compose.yaml` runs the
+  them with Gungnir's `starter.Render` and a model of the product (`ygg project init`). `compose.yaml` runs the
   services with their `local:` blocks, at the pack's images, and builds each leaf from its `Containerfile`. Only a
   leaf with a host port is published. The `Makefile` has `help` (the default goal), `up`, `down`, `logs`, `ps`,
   `lint`, `test`, `check` and `reset-volumes`. `make up` checks the compose version, writes `.env` with random keys
