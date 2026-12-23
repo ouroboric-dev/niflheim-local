@@ -907,3 +907,73 @@ func TestStarterComposeConfig(t *testing.T) {
 		}
 	}
 }
+
+// A service is in the product only when a leaf needs it. A product that is only a web app (a standalone web leaf
+// needs none) starts one service, with no database, no store and no volume; `make up` starts nothing else.
+func TestStarterComposeHoldsOnlyTheServicesALeafNeeds(t *testing.T) {
+	render := func(t *testing.T, leaves ...starter.Leaf) composeFile {
+		t.Helper()
+		m := exampleStudio(t)
+		m.Leaves = leaves
+		if err := m.Check(); err != nil {
+			t.Fatalf("the model is not valid: %v", err)
+		}
+		files, err := starter.Render(os.DirFS(starterDir), m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parseCompose(t, files["compose.yaml"])
+	}
+	web := starter.Leaf{Dir: "repos/web", Service: "web", Realm: "midgard-react", Port: 3000, HostPort: 3000, Image: webDevImage,
+		Lint: webLint, Test: webTest, Settings: []starter.Setting{starter.NewSetting("PORT", schema.PackSetting{Value: "3000"}, "", 0)}}
+	t.Run("no need", func(t *testing.T) {
+		c := render(t, web)
+		if got := slices.Sorted(maps.Keys(c.Services)); !slices.Equal(got, []string{"web", "work"}) {
+			t.Errorf("services %v, want web and work", got)
+		}
+		if len(c.Volumes) != 0 || len(c.Services["web"].DependsOn) != 0 {
+			t.Errorf("volumes %v, depends_on %v; want none", c.Volumes, c.Services["web"].DependsOn)
+		}
+	})
+	t.Run("one need", func(t *testing.T) {
+		one := web
+		one.Needs = []string{"postgres"}
+		c := render(t, one)
+		if got := slices.Sorted(maps.Keys(c.Services)); !slices.Equal(got, []string{"postgres", "web", "work"}) {
+			t.Errorf("services %v, want postgres, web and work", got)
+		}
+		if got := slices.Sorted(maps.Keys(c.Volumes)); !slices.Equal(got, []string{"postgres-data"}) {
+			t.Errorf("volumes %v, want postgres-data", got)
+		}
+	})
+}
+
+// A product with an API leaf gets the compose.yaml it got before services were chosen by need: the golden file was
+// rendered by the template of niflheim-local 0.2.0 before that change. Comment lines are not compared. This is why the
+// change needs no new realm version.
+func TestStarterComposeOfAnAPIProductIsUnchanged(t *testing.T) {
+	_, files := renderStarter(t)
+	var lines []string
+	for _, line := range strings.SplitAfter(string(files["compose.yaml"]), "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+			lines = append(lines, line)
+		}
+	}
+	got := strings.Join(lines, "")
+	const golden = "testdata/compose-api-product.yaml"
+	if os.Getenv("YGG_UPDATE_GOLDEN") != "" {
+		if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("compose.yaml of the API product changed:\n%s", got)
+	}
+}

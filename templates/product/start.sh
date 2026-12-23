@@ -1,6 +1,7 @@
 #!/bin/bash
 # The product start script. In the grader (one container, no network, an ordinary user) it starts Postgres, the S3
-# store (SeaweedFS), the API and the web leaf, and serves everything on port 3000. Odin's init writes it at the
+# store (SeaweedFS), the API and the web leaf, and serves everything on port 3000. A product that is only a web app
+# (umbrella.yaml lists no repos/api, and there is none) has the web leaf alone: no database and no store. Odin's init writes it at the
 # project root as start.sh. The product keeps all its data under .data/ in this folder, so a restart finds it.
 # Each leaf starts from .ygg/release/repos/<leaf>/run.sh, or from repos/<leaf>/run.sh when there is no release.
 # Postgres (initdb, postgres, createdb) and weed come from the task image's PATH. Needs bash 5.1 or later.
@@ -27,17 +28,25 @@ leaf_run() {
     return 1
   fi
 }
-for name in web api; do
+# A product with no API leaf is a web app alone. One that lists an API leaf and lacks it is broken. The leaf is listed
+# when repos/api is a key of umbrella.yaml, however it is indented or quoted; with no umbrella.yaml nothing says the
+# product has none.
+leaves=(web api)
+api_key="(^|[{,])[[:space:]]*[\"']?repos/api[\"']?[[:space:]]*:"
+if [ ! -d repos/api ] && [ ! -d .ygg/release/repos/api ] && [ -f umbrella.yaml ] && ! grep -qE "$api_key" umbrella.yaml; then
+  leaves=(web)
+fi
+for name in "${leaves[@]}"; do
   if [ ! -d "repos/$name" ]; then
     echo "start: the $name leaf is missing: $root/repos/$name"
     exit 1
   fi
 done
-api_run="$(leaf_run api)" || exit 1
+api_run=""
+if [ "${#leaves[@]}" -gt 1 ]; then api_run="$(leaf_run api)" || exit 1; fi
 web_run="$(leaf_run web)" || exit 1
 
 data="$root/.data"
-mkdir -p "$data/api" "$data/seaweed"
 log="$(mktemp -d)"
 names=() pids=() secret=""
 
@@ -102,6 +111,9 @@ wait_for() {
     sleep 0.2
   done
 }
+
+if [ -n "$api_run" ]; then
+mkdir -p "$data/api" "$data/seaweed"
 
 echo "== postgres"
 pgdata="$data/postgres"
@@ -195,9 +207,15 @@ S3_ACCESS_KEY_ID="$access_key" S3_SECRET_ACCESS_KEY="$secret" \
   S3_ENDPOINT="$s3_endpoint" S3_REGION="$region" S3_BUCKET="$bucket" "$root/$api_run"
 wait_for api "$api_port"
 
+fi
+
 echo "== web"
-launch web env -C "$(dirname "$web_run")" HOST=0.0.0.0 PORT="$web_port" API_URL="http://$lo:$api_port" \
-  S3_ENDPOINT="$s3_endpoint" S3_BUCKET="$bucket" "$root/$web_run"
+# What the web leaf is given of the API and the store, when the product has them.
+web_env=()
+if [ -n "$api_run" ]; then
+  web_env=(API_URL="http://$lo:$api_port" S3_ENDPOINT="$s3_endpoint" S3_BUCKET="$bucket")
+fi
+launch web env -C "$(dirname "$web_run")" HOST=0.0.0.0 PORT="$web_port" "${web_env[@]}" "$root/$web_run"
 wait_for web "$web_port"
 echo "== ready on port $web_port"
 

@@ -27,7 +27,7 @@ The Niflheim realm's local flavor: the services a product runs on and its start 
 - Holds the product's root files as Go `text/template` files in `templates/starter/`, one `X.tmpl` per file:
   `compose.yaml`, `Makefile`, `.env.example`, `.gitignore` and `.devcontainer/devcontainer.json`. Odin renders
   them with Gungnir's `starter.Render` and a model of the product (`ygg project init`). `compose.yaml` runs the
-  services with their `local:` blocks, at the pack's images, and builds each leaf from its `Containerfile`. Only a
+  services that some leaf needs, with their `local:` blocks, at the pack's images, and builds each leaf from its `Containerfile`. Only a
   leaf with a host port is published. The `Makefile` has `help` (the default goal), `up`, `down`, `logs`, `ps`,
   `lint`, `test`, `check` and `reset-volumes`. `make up` checks the compose version, writes `.env` with random keys
   (and appends a key an older `.env` lacks, never touching its other lines), fetches the leaves in a fresh clone, and starts compose. `lint` and `test` run each leaf's
@@ -37,7 +37,9 @@ The Niflheim realm's local flavor: the services a product runs on and its start 
 - Holds the product start script, `templates/product/start.sh`, which Odin's `init` writes at a project's root as
   `start.sh`. In the grader (one container, no network, an ordinary user) it starts Postgres, SeaweedFS, the API and
   the web leaf, gives each leaf the runtime names of spec §9.4, and serves everything on port 3000. The product keeps
-  its data under `/app/.data/` (spec §9.3, §9.4). `productstart_test.go` runs it against stand-in tools.
+  its data under `/app/.data/` (spec §9.3, §9.4). `productstart_test.go` runs it against stand-in tools. A product
+  that is only a web app (`umbrella.yaml` lists no `repos/api` and there is none; Yggdrasil change
+  `2026-12-23-web-only-product`) has the web leaf alone: no database, no store, no `.data/`.
 - Has no graph. A build realm declares what its leaves need (`needs`); this realm answers with the services.
 - Its templates are copied into products, so they are MIT-licensed (`templates/`).
 

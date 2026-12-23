@@ -673,3 +673,76 @@ func TestProductStart(t *testing.T) {
 		}
 	})
 }
+
+// A product that is only a web app has no API leaf: the script starts the web leaf alone, with no database and no
+// store, and needs neither installed. The umbrella says which product it is: a product that lists repos/api and lacks
+// its folder is broken, not a web app alone.
+func TestProductStartOfAWebAppAlone(t *testing.T) {
+	alone := func(t *testing.T) *app {
+		a := newApp(t, true)
+		for _, p := range []string{"repos/api", ".ygg/release/repos/api"} {
+			if err := os.RemoveAll(filepath.Join(a.dir, p)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Neither a database nor a store is on the machine.
+		for _, tool := range []string{"initdb", "postgres", "createdb", "weed"} {
+			writeExec(t, filepath.Join(a.bin, tool), "#!/bin/bash\necho \"$0 was called\"; exit 1\n")
+		}
+		if err := os.WriteFile(filepath.Join(a.dir, "umbrella.yaml"), []byte("# repos/api: none\nchildren:\n  repos/web:\n    kind: leaf\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	t.Run("starts the web leaf alone", func(t *testing.T) {
+		a := alone(t)
+		r := a.start("API_URL=", "S3_ENDPOINT=", "DATABASE_URL=")
+		a.waitReady(r)
+		web := a.env("web")
+		if web["HOST"] != "0.0.0.0" || web["PORT"] != strconv.Itoa(a.ports["web"]) {
+			t.Errorf("web HOST %q, PORT %q", web["HOST"], web["PORT"])
+		}
+		for _, k := range []string{"API_URL", "S3_ENDPOINT", "DATABASE_URL"} {
+			if web[k] != "" {
+				t.Errorf("web %s = %q; the script sets none", k, web[k])
+			}
+		}
+		if _, err := os.Stat(filepath.Join(a.dir, ".data")); !os.IsNotExist(err) {
+			t.Errorf(".data was made: %v", err)
+		}
+		a.stop(r)
+		a.allStopped("web")
+		// The output is read once the script has ended: it writes to it until then.
+		if strings.Contains(r.out.String(), "was called") || strings.Contains(r.out.String(), "== postgres") {
+			t.Errorf("a database or a store was started:\n%s", r.out)
+		}
+	})
+	// However the umbrella is written, an API leaf it lists is one the product needs.
+	for name, umbrella := range map[string]string{
+		"as Odin writes it": "children:\n  repos/api:\n    kind: leaf\n  repos/web:\n    kind: leaf\n",
+		"indented by four":  "children:\n    repos/api:\n        kind: leaf\n",
+		"in double quotes":  "children:\n  \"repos/api\":\n    kind: leaf\n",
+		"in single quotes":  "children:\n  'repos/api' :\n    kind: leaf\n",
+		"in flow style":     "children: {repos/web: {kind: leaf}, repos/api: {kind: leaf}}\n",
+		"with no umbrella":  "",
+	} {
+		t.Run("an API leaf that is missing, "+name, func(t *testing.T) {
+			a := alone(t)
+			path := filepath.Join(a.dir, "umbrella.yaml")
+			if umbrella == "" {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(path, []byte(umbrella), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			r := a.start()
+			if err := a.wait(r); err == nil || !strings.Contains(r.out.String(), "the api leaf is missing") {
+				t.Errorf("want the api leaf named as missing: %v\n%s", err, r.out)
+			}
+			if a.calls("web") != 0 {
+				t.Error("the web leaf was started")
+			}
+		})
+	}
+}
