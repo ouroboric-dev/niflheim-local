@@ -1,13 +1,15 @@
 {{- define "argv"}}[{{range $i, $a := .}}{{if $i}}, {{end}}{{json (makeEscape $a)}}{{end}}]{{end}}
 {{- define "secret"}}{{json (printf "${%s:?run make up, which writes .env}" .)}}{{end -}}
-# {{.Project}}: the whole product in containers. The runtime realm's services, and one service per leaf, built from
-# the leaf's Containerfile. Only a leaf with a host port is published; the rest talk on the compose network.
+# {{.Project}}: the whole product in containers. The runtime realm's services that a leaf needs, and one service per
+# leaf, built from the leaf's Containerfile. Only a leaf with a host port is published; the rest talk on the compose network.
 # Needs Docker Compose {{.ComposeVersion}} or later, on a Docker engine or a Podman machine's. Start it with `make up`: it
 # writes .env (the local run's keys, random, never committed) on its first run. Data lives in the named volumes:
 # `make down` keeps them, `make reset-volumes CONFIRM=yes` deletes them. The project takes this folder's name.
 # Rendered from the runtime realm niflheim-local; the product owns this file.
 services:
 {{- range $svc := .Services}}
+{{- $needed := false}}{{range $.Leaves}}{{range .Needs}}{{if eq . $svc.Name}}{{$needed = true}}{{end}}{{end}}{{end}}
+{{- if $needed}}
   {{$svc.Name}}:
     image: {{json $svc.Image}}
 {{- if $svc.Entrypoint}}
@@ -51,6 +53,7 @@ services:
 {{- end}}
 {{- end}}
     restart: unless-stopped
+{{- end}}
 {{- end}}
 {{- range $leaf := .Leaves}}
   {{$leaf.Service}}:
@@ -98,10 +101,14 @@ services:
     working_dir: /workspace
     command: ["sleep", "infinity"]
 {{- end}}{{end}}
-{{- $volumes := false}}{{range .Services}}{{if .Volumes}}{{$volumes = true}}{{end}}{{end}}
+{{- $volumes := false}}{{range $svc := .Services}}
+{{- $needed := false}}{{range $.Leaves}}{{range .Needs}}{{if eq . $svc.Name}}{{$needed = true}}{{end}}{{end}}{{end}}
+{{- if $needed}}{{if $svc.Volumes}}{{$volumes = true}}{{end}}{{end}}{{end}}
 {{- if $volumes}}
 volumes:
-{{- range .Services}}{{range .Volumes}}
+{{- range $svc := .Services}}
+{{- $needed := false}}{{range $.Leaves}}{{range .Needs}}{{if eq . $svc.Name}}{{$needed = true}}{{end}}{{end}}{{end}}
+{{- if $needed}}{{range $svc.Volumes}}
   {{.Name}}: {}
-{{- end}}{{end}}
+{{- end}}{{end}}{{end}}
 {{- end}}
